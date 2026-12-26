@@ -597,6 +597,10 @@ export default function DashboardPOS() {
   const [products, setProducts] =
     useState<Product[]>([]);
 
+  // Búsqueda local del inventario para localizar productos al corregirlos.
+  const [inventorySearch, setInventorySearch] =
+    useState('');
+
   const [categoriesList, setCategoriesList] =
     useState<string[]>([]);
 
@@ -5695,13 +5699,7 @@ export default function DashboardPOS() {
                   <button
                     type="submit"
                     className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-2xl text-xs shadow-sm mt-2 transition"
-                  >
-                    Guardar Producto 💾
-                  </button>
-                </form>
-              </div>
-
-              {/* LISTADO INVENTARIO */}
+    {/* LISTADO INVENTARIO */}
 
               <div className="lg:col-span-2 bg-white border border-slate-200/80 rounded-3xl p-6 shadow-sm space-y-4">
                 <div className="flex justify-between items-center border-b border-slate-100 pb-3">
@@ -5751,6 +5749,28 @@ export default function DashboardPOS() {
                   </div>
                 </div>
 
+                <div className="relative">
+                  <input
+                    type="search"
+                    value={inventorySearch}
+                    onChange={e => setInventorySearch(e.target.value)}
+                    placeholder="Buscar producto por nombre, código de barras, categoría o descripción..."
+                    aria-label="Buscar producto en el inventario"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-10 text-sm text-slate-800 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100"
+                  />
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">🔎</span>
+                  {inventorySearch && (
+                    <button
+                      type="button"
+                      onClick={() => setInventorySearch('')}
+                      aria-label="Limpiar búsqueda"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-200 hover:text-slate-800"
+                    >
+                      Limpiar ✕
+                    </button>
+                  )}
+                </div>
+
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
@@ -5789,9 +5809,15 @@ export default function DashboardPOS() {
                       {products
                         .filter(
                           p =>
-                            inventoryFilterMode ===
-                              'all' ||
-                            p.stock <= 5
+                            (inventoryFilterMode === 'all' || p.stock <= 5) &&
+                            (
+                              !inventorySearch.trim() ||
+                              [p.name, p.barcode, p.category, p.description].some(value =>
+                                String(value || '')
+                                  .toLocaleLowerCase()
+                                  .includes(inventorySearch.trim().toLocaleLowerCase())
+                              )
+                            )
                         )
                         .map(
                           p => (
@@ -5940,9 +5966,15 @@ export default function DashboardPOS() {
 
                       {products.filter(
                         p =>
-                          inventoryFilterMode ===
-                            'all' ||
-                          p.stock <= 5
+                          (inventoryFilterMode === 'all' || p.stock <= 5) &&
+                          (
+                            !inventorySearch.trim() ||
+                            [p.name, p.barcode, p.category, p.description].some(value =>
+                              String(value || '')
+                                .toLocaleLowerCase()
+                                .includes(inventorySearch.trim().toLocaleLowerCase())
+                            )
+                          )
                       ).length ===
                         0 && (
                         <tr>
@@ -5955,6 +5987,14 @@ export default function DashboardPOS() {
                         </tr>
                       )}
                     </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+               </tbody>
                   </table>
                 </div>
               </div>
