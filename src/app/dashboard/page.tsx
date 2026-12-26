@@ -5699,7 +5699,13 @@ export default function DashboardPOS() {
                   <button
                     type="submit"
                     className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-2xl text-xs shadow-sm mt-2 transition"
-    {/* LISTADO INVENTARIO */}
+                  >
+                    Guardar Producto 💾
+                  </button>
+                </form>
+              </div>
+
+              {/* LISTADO INVENTARIO */}
 
               <div className="lg:col-span-2 bg-white border border-slate-200/80 rounded-3xl p-6 shadow-sm space-y-4">
                 <div className="flex justify-between items-center border-b border-slate-100 pb-3">
@@ -5987,14 +5993,6 @@ export default function DashboardPOS() {
                         </tr>
                       )}
                     </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-               </tbody>
                   </table>
                 </div>
               </div>
