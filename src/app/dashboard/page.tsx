@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef } from 'react';
 import JsBarcode from 'jsbarcode';
 import { findLocalPrinters, printPriceLabels, printQzConnectionTest, printThermalReceipt } from '@/lib/qzTrayClient';
+import FinanceModule from '@/components/FinanceModule';
+import { downloadExcelCsv } from '@/lib/exportExcel';
 import RolesManagerModule from '../../components/RolesManagerModule';
 import WebOrdersModule from '../../components/WebOrdersModule';
 import { getRoles, getUsers } from '../../utils/rolesManager';
@@ -4197,6 +4199,36 @@ export default function DashboardPOS() {
     ...categoriesList
   ];
 
+  const exportInventoryExcel = () => {
+    const inventoryRows = products.map(product => [
+      product.id,
+      product.name,
+      product.barcode || '',
+      product.category || 'General',
+      product.description || '',
+      product.stock,
+      product.unitType === 'kg' ? 'kg' : 'unidad',
+      Number(product.costPrice || 0).toFixed(2),
+      Number(product.price || 0).toFixed(2),
+      (Number(product.stock || 0) * Number(product.costPrice || 0)).toFixed(2),
+      (Number(product.stock || 0) * Number(product.price || 0)).toFixed(2),
+      product.active === false ? 'Inactivo' : 'Activo',
+    ]);
+    downloadExcelCsv(`inventario-winnova-${new Date().toISOString().slice(0, 10)}.csv`, [
+      'ID', 'Producto', 'Código de barras', 'Categoría', 'Descripción', 'Existencias',
+      'Unidad', 'Costo unitario USD', 'Precio venta USD', 'Valor costo USD', 'Valor venta USD', 'Estado',
+    ], inventoryRows);
+  };
+
+  const printInventoryReport = () => {
+    const rows = products.map(product => `<tr><td>${product.id}</td><td>${String(product.name || '').replace(/</g, '&lt;')}</td><td>${String(product.barcode || '').replace(/</g, '&lt;')}</td><td>${String(product.category || '').replace(/</g, '&lt;')}</td><td>${product.stock}</td><td>$${Number(product.costPrice || 0).toFixed(2)}</td><td>$${Number(product.price || 0).toFixed(2)}</td><td>${product.active === false ? 'Inactivo' : 'Activo'}</td></tr>`).join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Inventario WINNOVA</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#172033}h1{margin:0 0 6px}p{color:#64748b;font-size:12px}table{border-collapse:collapse;width:100%;margin-top:20px;font-size:10px}th,td{border:1px solid #cbd5e1;padding:7px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>WINNOVA ELECTRONIC · Informe de inventario</h1><p>Generado: ${new Date().toLocaleString('es-VE')} · Productos: ${products.length}</p><table><thead><tr><th>ID</th><th>Producto</th><th>Código</th><th>Categoría</th><th>Stock</th><th>Costo USD</th><th>Precio USD</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
+    const popup = window.open('', '_blank', 'width=1100,height=750');
+    if (!popup) { alert('Permite las ventanas emergentes para imprimir el informe.'); return; }
+    popup.document.open(); popup.document.write(html); popup.document.close();
+    popup.onload = () => { popup.focus(); popup.print(); };
+  };
+
   /* ============================================================
      MOUNT
   ============================================================ */
@@ -4339,6 +4371,9 @@ export default function DashboardPOS() {
             ) ||
             userPermissions.includes(
               'manage_roles'
+            ) ||
+            userPermissions.includes(
+              'manage_payables'
             )
           ) && (
             <button
@@ -5721,6 +5756,8 @@ export default function DashboardPOS() {
                     >
                       🏷️ Imprimir etiquetas
                     </button>
+                    <button type="button" onClick={exportInventoryExcel} className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-700 text-white hover:bg-emerald-800">↓ Excel (CSV)</button>
+                    <button type="button" onClick={printInventoryReport} className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-white hover:bg-slate-900">Imprimir informe</button>
                     <button
                       onClick={() =>
                         setInventoryFilterMode(
@@ -6410,6 +6447,19 @@ export default function DashboardPOS() {
                 </div>
               </div>
             ) : null}
+            <FinanceModule
+              products={products}
+              exchangeRate={exchangeRate}
+              onProductsUpdated={async () => {
+                try {
+                  const response = await fetch('/api/products', { cache: 'no-store' });
+                  const data = await response.json();
+                  if (Array.isArray(data)) setProducts(data);
+                } catch (error) {
+                  console.error('No se pudo actualizar el inventario después de la compra:', error);
+                }
+              }}
+            />
           </div>
         )}
 
