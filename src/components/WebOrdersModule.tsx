@@ -2,6 +2,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import AppModal from '@/components/AppModal';
 
 interface WebOrderItem {
   product_id: number;
@@ -48,6 +49,7 @@ export default function WebOrdersModule({
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [expandedOrders, setExpandedOrders] = useState<number[]>([]);
+  const [pendingOrderCancellation, setPendingOrderCancellation] = useState<WebOrder | null>(null);
 
   const loadOrders = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
@@ -127,20 +129,14 @@ export default function WebOrdersModule({
 
   const updateOrderStatus = async (
     order: WebOrder,
-    status: 'aprobado' | 'cancelado'
+    status: 'aprobado' | 'cancelado',
+    confirmedCancellation = false
   ) => {
     if (processingId !== null) return;
 
-    if (status === 'cancelado') {
-      const confirmed = window.confirm(
-        '¿Deseas rechazar el pedido web #' +
-          order.id +
-          ' de ' +
-          (order.customer_name || 'este cliente') +
-          '?'
-      );
-
-      if (!confirmed) return;
+    if (status === 'cancelado' && !confirmedCancellation) {
+      setPendingOrderCancellation(order);
+      return;
     }
 
     setProcessingId(order.id);
@@ -164,6 +160,8 @@ export default function WebOrdersModule({
       if (!response.ok || !data.success) {
         throw new Error(data.message || 'No se pudo actualizar el pedido.');
       }
+
+      if (status === 'cancelado') setPendingOrderCancellation(null);
 
       setMessage(
         status === 'aprobado'
@@ -576,6 +574,41 @@ export default function WebOrdersModule({
       <p className="text-center text-[10px] text-gray-400">
         Actualización automática cada 10 segundos.
       </p>
+
+      <AppModal
+        isOpen={Boolean(pendingOrderCancellation)}
+        onClose={() => { if (processingId === null) setPendingOrderCancellation(null); }}
+        title="Rechazar pedido web"
+        description="Confirma que deseas rechazar este pedido. La acción actualizará su estado en el sistema."
+        panelClassName="w-full max-w-md rounded-2xl border border-gray-200 bg-white text-gray-800 shadow-2xl"
+        bodyClassName="p-5"
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+            <p className="text-sm font-bold text-gray-900">Pedido #{pendingOrderCancellation?.id}</p>
+            <p className="mt-1 text-xs text-gray-600">{pendingOrderCancellation?.customer_name || 'Cliente sin nombre'}</p>
+            <p className="mt-2 text-sm font-black text-gray-900">{formatUSD(pendingOrderCancellation?.total_usd || 0)}</p>
+          </div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setPendingOrderCancellation(null)}
+              disabled={processingId !== null}
+              className="rounded-lg border border-gray-200 px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+            >
+              Mantener pedido
+            </button>
+            <button
+              type="button"
+              onClick={() => pendingOrderCancellation && void updateOrderStatus(pendingOrderCancellation, 'cancelado', true)}
+              disabled={processingId !== null}
+              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50"
+            >
+              {processingId !== null ? 'Procesando…' : 'Confirmar rechazo'}
+            </button>
+          </div>
+        </div>
+      </AppModal>
     </section>
   );
 }
