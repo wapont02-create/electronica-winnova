@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { downloadExcelCsv } from '@/lib/exportExcel';
+import AppModal from '@/components/AppModal';
 
 type FinanceProduct = {
   id: number;
@@ -81,6 +82,7 @@ export default function FinanceModule({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [isFormModalOpen, setIsFormModalOpen] = useState(false);
 
   const [type, setType] = useState<FinanceTransaction['type']>('fixed_expense');
   const [category, setCategory] = useState('Servicios');
@@ -235,6 +237,7 @@ export default function FinanceModule({
         ? (inventoryUpdated ? 'Compra registrada y existencias actualizadas correctamente.' : 'Compra registrada en Finanzas sin modificar las existencias.')
         : 'Gasto registrado correctamente.');
       resetForm();
+      setIsFormModalOpen(false);
       await loadFinance();
       if (purchase && inventoryUpdated) onProductsUpdated();
     } catch (err: any) {
@@ -284,6 +287,7 @@ export default function FinanceModule({
           <p className="mt-1 text-xs text-slate-500">Gastos fijos, gastos operativos, compras y movimientos de inventario.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setIsFormModalOpen(true)} className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-800">＋ Registrar movimiento</button>
           <button type="button" onClick={loadFinance} disabled={loading} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">↻ Actualizar</button>
           <button type="button" onClick={exportFinance} className="rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800">↓ Excel (CSV)</button>
           <button type="button" onClick={printFinance} className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800">Imprimir</button>
@@ -302,9 +306,36 @@ export default function FinanceModule({
       </div>
       <div className="text-[10px] text-slate-500">Pendiente de pago: <strong className="text-amber-700">{money(totals.pending)}</strong>. Las compras de inventario se muestran separadas de los gastos operativos para no confundirlas con el costo de mercancía vendida.</div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <form onSubmit={submit} className="order-2 space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 xl:order-1">
-          <div><h3 className="font-extrabold text-slate-900">＋ Registrar movimiento</h3><p className="mt-1 text-[10px] text-slate-500">Los datos quedan guardados en SQLite Cloud.</p></div>
+      <div className="grid grid-cols-1 gap-5">
+
+
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"><div><h3 className="font-extrabold text-slate-900">Movimientos registrados</h3><p className="text-[10px] text-slate-500">Consulta y exporta por período y tipo.</p></div><span className="text-[10px] font-bold text-slate-500">{filteredTransactions.length} registros</span></div>
+          <input type="search" value={transactionSearch} onChange={e => setTransactionSearch(e.target.value)} placeholder="Buscar gasto, proveedor o producto..." className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs" />
+          <div className="grid grid-cols-2 gap-2"><label className="text-[10px] font-bold text-slate-600">Desde<input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-xs" /></label><label className="text-[10px] font-bold text-slate-600">Hasta<input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-xs" /></label></div>
+          <select value={filterType} onChange={e => setFilterType(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"><option value="all">Todos los movimientos</option><option value="fixed_expense">Gastos fijos</option><option value="operational_expense">Gastos operativos</option><option value="inventory_purchase">Compras de inventario</option></select>
+          <div className="max-h-[430px] space-y-2 overflow-y-auto overscroll-contain pr-1">
+            {loading ? <div className="py-10 text-center text-xs text-slate-400">Cargando movimientos financieros…</div> : filteredTransactions.length === 0 ? <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-xs text-slate-400">No hay movimientos en este período.</div> : filteredTransactions.map(item => <article key={item.id} className="rounded-xl border border-slate-200 p-3">
+              <div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-slate-100 px-2 py-1 text-[9px] font-bold text-slate-700">#{item.id}</span><span className="text-[9px] font-bold text-blue-700">{typeLabel(item.type)}</span><span className={`rounded-md px-2 py-1 text-[9px] font-bold ${item.paymentStatus === 'Pagado' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{item.paymentStatus}</span></div><h4 className="mt-2 break-words text-xs font-extrabold text-slate-900">{item.description}</h4><p className="mt-1 text-[10px] text-slate-500">{item.date} · {item.category}{item.supplier ? ` · ${item.supplier}` : ''}</p></div><div className="shrink-0 text-right"><p className="text-sm font-black text-slate-900">{money(item.amountUSD)}</p><p className="text-[9px] text-slate-500">Bs. {item.amountVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div></div>
+              {item.type === 'fixed_expense' && item.isRecurring && <p className="mt-2 text-[9px] font-bold text-indigo-700">↻ Recurrente: {item.recurrence}</p>}
+              {item.type === 'inventory_purchase' && <div className="mt-2 rounded-lg bg-violet-50 p-2"><p className="text-[9px] font-bold text-violet-800">{item.inventoryUpdated ? '✓ Existencias actualizadas' : 'Compra registrada sin actualizar stock'}</p>{item.items.map(line => <p key={line.id} className="mt-1 text-[9px] text-violet-900">{line.productName} · {line.quantity} × {money(line.unitCostUSD)}</p>)}</div>}
+              {item.paymentStatus === 'Pendiente' && item.dueDate && <p className="mt-2 text-[9px] text-amber-700">Vence: {item.dueDate}</p>}
+              {item.notes && <p className="mt-2 text-[9px] text-slate-500">{item.notes}</p>}
+            </article>)}
+          </div>
+        </div>
+      </div>
+
+      <AppModal
+        isOpen={isFormModalOpen}
+        onClose={() => { if (!saving) setIsFormModalOpen(false); }}
+        title="Registrar movimiento financiero"
+        description="Completa los datos del gasto o compra. La operación conservará el flujo actual de Finanzas."
+        panelClassName="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-2xl"
+        bodyClassName="max-h-[calc(94vh-78px)] overflow-y-auto p-4 sm:p-5"
+      >
+        <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+          <p className="text-[10px] text-slate-500">Los datos quedan guardados en SQLite Cloud.</p>
           <label className="block text-[10px] font-bold text-slate-600">Tipo de movimiento
             <select value={type} onChange={e => { const next = e.target.value as FinanceTransaction['type']; setType(next); setCategory(next === 'fixed_expense' ? 'Servicios' : next === 'inventory_purchase' ? 'Mercancía' : 'Transporte'); }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs">
               <option value="fixed_expense">Gasto fijo</option><option value="operational_expense">Gasto operativo</option><option value="inventory_purchase">Compra de inventario</option>
@@ -386,23 +417,8 @@ export default function FinanceModule({
           <label className="block text-[10px] font-bold text-slate-600">Observaciones<textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs" placeholder="Notas o referencia del comprobante" /></label>
           <button disabled={saving} className="w-full rounded-xl bg-blue-700 py-3 text-xs font-black text-white shadow-sm hover:bg-blue-800 disabled:opacity-50">{saving ? 'Guardando movimiento…' : 'Guardar movimiento financiero'}</button>
         </form>
+      </AppModal>
 
-        <div className="order-1 min-w-0 space-y-3 xl:order-2">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"><div><h3 className="font-extrabold text-slate-900">Movimientos registrados</h3><p className="text-[10px] text-slate-500">Consulta y exporta por período y tipo.</p></div><span className="text-[10px] font-bold text-slate-500">{filteredTransactions.length} registros</span></div>
-          <input type="search" value={transactionSearch} onChange={e => setTransactionSearch(e.target.value)} placeholder="Buscar gasto, proveedor o producto..." className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs" />
-          <div className="grid grid-cols-2 gap-2"><label className="text-[10px] font-bold text-slate-600">Desde<input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-xs" /></label><label className="text-[10px] font-bold text-slate-600">Hasta<input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-xs" /></label></div>
-          <select value={filterType} onChange={e => setFilterType(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"><option value="all">Todos los movimientos</option><option value="fixed_expense">Gastos fijos</option><option value="operational_expense">Gastos operativos</option><option value="inventory_purchase">Compras de inventario</option></select>
-          <div className="max-h-[430px] space-y-2 overflow-y-auto overscroll-contain pr-1">
-            {loading ? <div className="py-10 text-center text-xs text-slate-400">Cargando movimientos financieros…</div> : filteredTransactions.length === 0 ? <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-xs text-slate-400">No hay movimientos en este período.</div> : filteredTransactions.map(item => <article key={item.id} className="rounded-xl border border-slate-200 p-3">
-              <div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-slate-100 px-2 py-1 text-[9px] font-bold text-slate-700">#{item.id}</span><span className="text-[9px] font-bold text-blue-700">{typeLabel(item.type)}</span><span className={`rounded-md px-2 py-1 text-[9px] font-bold ${item.paymentStatus === 'Pagado' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{item.paymentStatus}</span></div><h4 className="mt-2 break-words text-xs font-extrabold text-slate-900">{item.description}</h4><p className="mt-1 text-[10px] text-slate-500">{item.date} · {item.category}{item.supplier ? ` · ${item.supplier}` : ''}</p></div><div className="shrink-0 text-right"><p className="text-sm font-black text-slate-900">{money(item.amountUSD)}</p><p className="text-[9px] text-slate-500">Bs. {item.amountVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div></div>
-              {item.type === 'fixed_expense' && item.isRecurring && <p className="mt-2 text-[9px] font-bold text-indigo-700">↻ Recurrente: {item.recurrence}</p>}
-              {item.type === 'inventory_purchase' && <div className="mt-2 rounded-lg bg-violet-50 p-2"><p className="text-[9px] font-bold text-violet-800">{item.inventoryUpdated ? '✓ Existencias actualizadas' : 'Compra registrada sin actualizar stock'}</p>{item.items.map(line => <p key={line.id} className="mt-1 text-[9px] text-violet-900">{line.productName} · {line.quantity} × {money(line.unitCostUSD)}</p>)}</div>}
-              {item.paymentStatus === 'Pendiente' && item.dueDate && <p className="mt-2 text-[9px] text-amber-700">Vence: {item.dueDate}</p>}
-              {item.notes && <p className="mt-2 text-[9px] text-slate-500">{item.notes}</p>}
-            </article>)}
-          </div>
-        </div>
-      </div>
       <p className="text-[10px] leading-relaxed text-slate-500">Nota: el balance mostrado resta gastos y compras de las ventas registradas en el POS. No equivale a efectivo disponible ni a utilidad contable, porque puede incluir ventas a crédito y no descuenta el costo de los productos vendidos. Las compras de mercancía se mantienen separadas para calcular correctamente el costo de ventas cuando se prepare un estado de resultados completo.</p>
     </section>
   );
