@@ -1,5 +1,5 @@
 
-'use client';
+'use client'; 
 
 import { useCallback, useEffect, useState } from 'react';
 import AppModal from '@/components/AppModal';
