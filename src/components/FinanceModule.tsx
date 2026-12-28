@@ -15,6 +15,7 @@ type FinanceProduct = {
 
 type PurchaseLine = {
   productId: string;
+  search: string;
   quantity: string;
   unitCostUSD: string;
 };
@@ -96,11 +97,12 @@ export default function FinanceModule({
   const [notes, setNotes] = useState('');
   const [inventoryUpdated, setInventoryUpdated] = useState(true);
   const [purchaseLines, setPurchaseLines] = useState<PurchaseLine[]>([
-    { productId: '', quantity: '1', unitCostUSD: '' },
+    { productId: '', search: '', quantity: '1', unitCostUSD: '' },
   ]);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [filterType, setFilterType] = useState('all');
+  const [transactionSearch, setTransactionSearch] = useState('');
 
   const loadFinance = async () => {
     setLoading(true);
@@ -132,8 +134,16 @@ export default function FinanceModule({
     if (fromDate && item.date < fromDate) return false;
     if (toDate && item.date > toDate) return false;
     if (filterType !== 'all' && item.type !== filterType) return false;
+    const query = transactionSearch.trim().toLocaleLowerCase();
+    if (query) {
+      const searchable = [
+        item.description, item.category, item.supplier, item.supplierDocument,
+        ...item.items.flatMap(line => [line.productName, line.barcode]),
+      ].join(' ').toLocaleLowerCase();
+      if (!searchable.includes(query)) return false;
+    }
     return true;
-  }), [transactions, fromDate, toDate, filterType]);
+  }), [transactions, fromDate, toDate, filterType, transactionSearch]);
 
   const filteredSales = useMemo(() => sales.filter(item => {
     const saleDate = String(item.date || '').slice(0, 10);
@@ -169,7 +179,7 @@ export default function FinanceModule({
     setIsRecurring(false);
     setRecurrence('Mensual');
     setNotes('');
-    setPurchaseLines([{ productId: '', quantity: '1', unitCostUSD: '' }]);
+    setPurchaseLines([{ productId: '', search: '', quantity: '1', unitCostUSD: '' }]);
     setInventoryUpdated(true);
   };
 
@@ -293,7 +303,7 @@ export default function FinanceModule({
       <div className="text-[10px] text-slate-500">Pendiente de pago: <strong className="text-amber-700">{money(totals.pending)}</strong>. Las compras de inventario se muestran separadas de los gastos operativos para no confundirlas con el costo de mercancía vendida.</div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+        <form onSubmit={submit} className="order-2 space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 xl:order-1">
           <div><h3 className="font-extrabold text-slate-900">＋ Registrar movimiento</h3><p className="mt-1 text-[10px] text-slate-500">Los datos quedan guardados en SQLite Cloud.</p></div>
           <label className="block text-[10px] font-bold text-slate-600">Tipo de movimiento
             <select value={type} onChange={e => { const next = e.target.value as FinanceTransaction['type']; setType(next); setCategory(next === 'fixed_expense' ? 'Servicios' : next === 'inventory_purchase' ? 'Mercancía' : 'Transporte'); }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs">
@@ -312,13 +322,52 @@ export default function FinanceModule({
 
           {type === 'inventory_purchase' && <div className="space-y-3 rounded-xl border border-violet-200 bg-violet-50/70 p-3">
             <div><p className="text-xs font-extrabold text-violet-950">Detalle de mercancía</p><p className="mt-1 text-[10px] text-violet-800">Selecciona productos y costos unitarios. El total se calcula automáticamente.</p></div>
-            {purchaseLines.map((line, index) => <div key={index} className="grid grid-cols-1 gap-2 rounded-xl bg-white p-2 sm:grid-cols-[minmax(0,1fr)_90px_105px_auto]">
-              <select value={line.productId} onChange={e => updateLine(index, 'productId', e.target.value)} className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-[10px]"><option value="">Seleccionar producto (opcional si no actualizas stock)</option>{products.map(product => <option key={product.id} value={product.id}>{product.name}{product.barcode ? ` · ${product.barcode}` : ''}</option>)}</select>
-              <input aria-label="Cantidad" type="number" min="0.001" step="0.001" value={line.quantity} onChange={e => updateLine(index, 'quantity', e.target.value)} className="rounded-lg border border-slate-200 px-2 py-2 text-[10px]" placeholder="Cantidad" />
-              <input aria-label="Costo unitario USD" type="number" min="0" step="0.01" value={line.unitCostUSD} onChange={e => updateLine(index, 'unitCostUSD', e.target.value)} className="rounded-lg border border-slate-200 px-2 py-2 text-[10px]" placeholder="Costo USD" />
-              <button type="button" onClick={() => setPurchaseLines(current => current.length === 1 ? [{ productId: '', quantity: '1', unitCostUSD: '' }] : current.filter((_, i) => i !== index))} className="rounded-lg px-2 text-xs font-bold text-rose-600 hover:bg-rose-50">✕</button>
-            </div>)}
-            <button type="button" onClick={() => setPurchaseLines(current => [...current, { productId: '', quantity: '1', unitCostUSD: '' }])} className="rounded-lg border border-violet-200 bg-white px-3 py-2 text-[10px] font-bold text-violet-800">＋ Agregar otro producto</button>
+            {purchaseLines.map((line, index) => {
+              const matchingProducts = products
+                .filter(product => {
+                  const query = line.search.trim().toLocaleLowerCase();
+                  if (!query || line.productId) return false;
+                  return `${product.name} ${product.barcode || ''}`.toLocaleLowerCase().includes(query);
+                })
+                .slice(0, 8);
+              const selectedProduct = products.find(product => product.id === Number(line.productId));
+              return <div key={index} className="grid grid-cols-1 gap-2 rounded-xl bg-white p-2 sm:grid-cols-[minmax(0,1fr)_82px_100px_auto]">
+                <div className="relative min-w-0">
+                  <input
+                    type="search"
+                    value={line.search}
+                    onChange={e => {
+                      updateLine(index, 'search', e.target.value);
+                      updateLine(index, 'productId', '');
+                    }}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-[10px]"
+                    placeholder="Buscar producto por nombre o código de barras..."
+                    aria-label="Buscar producto por nombre o código de barras"
+                    autoComplete="off"
+                  />
+                  {matchingProducts.length > 0 && <div className="mt-1 max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+                    {matchingProducts.map(product => <button
+                      key={product.id}
+                      type="button"
+                      onClick={() => {
+                        updateLine(index, 'productId', String(product.id));
+                        updateLine(index, 'search', `${product.name}${product.barcode ? ` · ${product.barcode}` : ''}`);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-left text-[10px] last:border-b-0 hover:bg-violet-50"
+                    >
+                      <span className="min-w-0 truncate font-semibold text-slate-800">{product.name}</span>
+                      <span className="shrink-0 text-slate-500">{product.barcode || `ID ${product.id}`}</span>
+                    </button>)}
+                  </div>}
+                  {!line.productId && line.search.trim() && matchingProducts.length === 0 && <p className="mt-1 text-[9px] text-slate-500">No se encontraron productos con ese nombre o código.</p>}
+                  {selectedProduct && <p className="mt-1 text-[9px] font-semibold text-emerald-700">Seleccionado · Stock actual: {selectedProduct.stock}</p>}
+                </div>
+                <input aria-label="Cantidad" type="number" min="0.001" step="0.001" value={line.quantity} onChange={e => updateLine(index, 'quantity', e.target.value)} className="rounded-lg border border-slate-200 px-2 py-2 text-[10px]" placeholder="Cantidad" />
+                <input aria-label="Costo unitario USD" type="number" min="0" step="0.01" value={line.unitCostUSD} onChange={e => updateLine(index, 'unitCostUSD', e.target.value)} className="rounded-lg border border-slate-200 px-2 py-2 text-[10px]" placeholder="Costo USD" />
+                <button type="button" onClick={() => setPurchaseLines(current => current.length === 1 ? [{ productId: '', search: '', quantity: '1', unitCostUSD: '' }] : current.filter((_, i) => i !== index))} className="rounded-lg px-2 text-xs font-bold text-rose-600 hover:bg-rose-50">✕</button>
+              </div>;
+            })}
+            <button type="button" onClick={() => setPurchaseLines(current => [...current, { productId: '', search: '', quantity: '1', unitCostUSD: '' }])} className="rounded-lg border border-violet-200 bg-white px-3 py-2 text-[10px] font-bold text-violet-800">＋ Agregar otro producto</button>
             <div className="flex items-center justify-between border-t border-violet-200 pt-2 text-xs"><span className="font-bold text-violet-900">Total calculado</span><strong className="text-lg text-violet-950">{money(calculatedPurchaseTotal)}</strong></div>
             <div className="space-y-2 rounded-lg bg-white p-3">
               <p className="text-[10px] font-extrabold text-slate-700">¿Deseas actualizar las existencias?</p>
@@ -329,7 +378,7 @@ export default function FinanceModule({
 
           {!(type === 'inventory_purchase' && selectedLines.length > 0) && <label className="block text-[10px] font-bold text-slate-600">Monto total USD<input type="number" min="0.01" step="0.01" value={amountUSD} onChange={e => setAmountUSD(e.target.value)} required={!(type === 'inventory_purchase' && selectedLines.length > 0)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs" placeholder="0.00" /></label>}
           <div className="grid grid-cols-2 gap-2">
-            <label className="text-[10px] font-bold text-slate-600">Tasa USD / Bs<input type="number" min="0.0001" step="0.01" value={rate} onChange={e => setRate(e.target.value)} required className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs" /></label>
+            <label className="text-[10px] font-bold text-slate-600">Tasa USD / Bs<input type="number" min="0.0001" step="any" inputMode="decimal" value={rate} onChange={e => setRate(e.target.value)} required className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs" /></label>
             <label className="text-[10px] font-bold text-slate-600">Estado de pago<select value={paymentStatus} onChange={e => setPaymentStatus(e.target.value as 'Pagado' | 'Pendiente')} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs"><option>Pagado</option><option>Pendiente</option></select></label>
           </div>
           {paymentStatus === 'Pendiente' && <label className="block text-[10px] font-bold text-slate-600">Fecha de vencimiento<input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs" /></label>}
@@ -338,11 +387,12 @@ export default function FinanceModule({
           <button disabled={saving} className="w-full rounded-xl bg-blue-700 py-3 text-xs font-black text-white shadow-sm hover:bg-blue-800 disabled:opacity-50">{saving ? 'Guardando movimiento…' : 'Guardar movimiento financiero'}</button>
         </form>
 
-        <div className="space-y-3">
+        <div className="order-1 min-w-0 space-y-3 xl:order-2">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"><div><h3 className="font-extrabold text-slate-900">Movimientos registrados</h3><p className="text-[10px] text-slate-500">Consulta y exporta por período y tipo.</p></div><span className="text-[10px] font-bold text-slate-500">{filteredTransactions.length} registros</span></div>
+          <input type="search" value={transactionSearch} onChange={e => setTransactionSearch(e.target.value)} placeholder="Buscar gasto, proveedor o producto..." className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs" />
           <div className="grid grid-cols-2 gap-2"><label className="text-[10px] font-bold text-slate-600">Desde<input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-xs" /></label><label className="text-[10px] font-bold text-slate-600">Hasta<input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-xs" /></label></div>
           <select value={filterType} onChange={e => setFilterType(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"><option value="all">Todos los movimientos</option><option value="fixed_expense">Gastos fijos</option><option value="operational_expense">Gastos operativos</option><option value="inventory_purchase">Compras de inventario</option></select>
-          <div className="max-h-[650px] space-y-2 overflow-y-auto pr-1">
+          <div className="max-h-[430px] space-y-2 overflow-y-auto overscroll-contain pr-1">
             {loading ? <div className="py-10 text-center text-xs text-slate-400">Cargando movimientos financieros…</div> : filteredTransactions.length === 0 ? <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-xs text-slate-400">No hay movimientos en este período.</div> : filteredTransactions.map(item => <article key={item.id} className="rounded-xl border border-slate-200 p-3">
               <div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-slate-100 px-2 py-1 text-[9px] font-bold text-slate-700">#{item.id}</span><span className="text-[9px] font-bold text-blue-700">{typeLabel(item.type)}</span><span className={`rounded-md px-2 py-1 text-[9px] font-bold ${item.paymentStatus === 'Pagado' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{item.paymentStatus}</span></div><h4 className="mt-2 break-words text-xs font-extrabold text-slate-900">{item.description}</h4><p className="mt-1 text-[10px] text-slate-500">{item.date} · {item.category}{item.supplier ? ` · ${item.supplier}` : ''}</p></div><div className="shrink-0 text-right"><p className="text-sm font-black text-slate-900">{money(item.amountUSD)}</p><p className="text-[9px] text-slate-500">Bs. {item.amountVES.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div></div>
               {item.type === 'fixed_expense' && item.isRecurring && <p className="mt-2 text-[9px] font-bold text-indigo-700">↻ Recurrente: {item.recurrence}</p>}
