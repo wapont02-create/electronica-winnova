@@ -1,4 +1,4 @@
-'use client';
+'use client'; 
 
 import { useState, useEffect, useRef } from 'react';
 import JsBarcode from 'jsbarcode';
@@ -2922,6 +2922,23 @@ export default function DashboardPOS() {
         ) ||
         exchangeRate
       : exchangeRate;
+
+  // Resumen en tiempo real para pagos mixtos: convierte el saldo pendiente
+  // a bolívares usando la tasa efectiva de la venta.
+  const mixedPaidUSD =
+    Number(mixedCashUSD || 0) +
+    Number(mixedZelleUSD || 0) +
+    Number(mixedBinanceUSD || 0) +
+    (
+      Number(mixedCashBs || 0) +
+      Number(mixedPagoMovilBs || 0) +
+      Number(mixedDebitCardBs || 0) +
+      Number(mixedCreditCardBs || 0)
+    ) / (effectiveExchangeRate > 0 ? effectiveExchangeRate : 1);
+
+  const mixedRemainingUSD = totalUSD - mixedPaidUSD;
+  const mixedRemainingBs = Math.max(0, mixedRemainingUSD) * effectiveExchangeRate;
+  const mixedOverpaidUSD = Math.max(0, -mixedRemainingUSD);
 
   const totalSalesTodayUSD =
     salesHistory.reduce(
@@ -7095,16 +7112,28 @@ export default function DashboardPOS() {
                       placeholder="0.00"
                     />
                   </div>
-                  <div className="sm:col-span-2 rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs space-y-1">
-                    <div className="flex justify-between">
+                  <div className="sm:col-span-2 rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs space-y-2">
+                    <div className="flex justify-between gap-3">
                       <span>Equivalente ingresado</span>
-                      <b>${(Number(mixedCashUSD || 0) + Number(mixedZelleUSD || 0) + Number(mixedBinanceUSD || 0) + (Number(mixedCashBs || 0) + Number(mixedPagoMovilBs || 0) + Number(mixedDebitCardBs || 0) + Number(mixedCreditCardBs || 0)) / Math.max(effectiveExchangeRate, 1)).toFixed(2)}</b>
+                      <b>${mixedPaidUSD.toFixed(2)}</b>
                     </div>
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-3">
                       <span>Total de la venta</span>
                       <b>${totalUSD.toFixed(2)}</b>
                     </div>
-                    <p className="text-[10px] text-slate-500">La suma debe coincidir con el total antes de confirmar.</p>
+                    <div className="border-t border-slate-200 pt-2 space-y-1">
+                      <div className="flex justify-between gap-3 font-bold text-amber-800">
+                        <span>Saldo pendiente</span>
+                        <b>${Math.max(0, mixedRemainingUSD).toFixed(2)}</b>
+                      </div>
+                      <div className="flex justify-between gap-3 font-bold text-blue-800">
+                        <span>Para completar con Pago Móvil</span>
+                        <b>Bs. {mixedRemainingBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>
+                      </div>
+                      <p className="text-[10px] text-slate-500">Equivalencia calculada con la tasa de {effectiveExchangeRate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} Bs/USD. Puedes usar este monto como referencia para completar el pago.</p>
+                      {mixedOverpaidUSD > 0.02 && <p className="text-[10px] font-semibold text-rose-700">Hay un excedente de ${mixedOverpaidUSD.toFixed(2)}. Ajusta los montos para que coincidan con la venta.</p>}
+                      {effectiveExchangeRate <= 0 && <p className="text-[10px] font-semibold text-rose-700">La tasa debe ser mayor que cero para calcular el equivalente en bolívares.</p>}
+                    </div>
                   </div>
                 </div>
               ) : null}
